@@ -32,48 +32,6 @@ namespace py = pybind11;
 
 namespace duckdb {
 
-enum PySQLTokenType : uint8_t {
-	PY_SQL_TOKEN_IDENTIFIER = 0,
-	PY_SQL_TOKEN_NUMERIC_CONSTANT,
-	PY_SQL_TOKEN_STRING_CONSTANT,
-	PY_SQL_TOKEN_OPERATOR,
-	PY_SQL_TOKEN_KEYWORD,
-	PY_SQL_TOKEN_COMMENT
-};
-
-static py::list PyTokenize(const string &query) {
-	auto tokens = Parser::Tokenize(query);
-	py::list result;
-	for (auto &token : tokens) {
-		auto tuple = py::tuple(2);
-		tuple[0] = token.start;
-		switch (token.type) {
-		case SimplifiedTokenType::SIMPLIFIED_TOKEN_IDENTIFIER:
-			tuple[1] = PY_SQL_TOKEN_IDENTIFIER;
-			break;
-		case SimplifiedTokenType::SIMPLIFIED_TOKEN_NUMERIC_CONSTANT:
-			tuple[1] = PY_SQL_TOKEN_NUMERIC_CONSTANT;
-			break;
-		case SimplifiedTokenType::SIMPLIFIED_TOKEN_STRING_CONSTANT:
-			tuple[1] = PY_SQL_TOKEN_STRING_CONSTANT;
-			break;
-		case SimplifiedTokenType::SIMPLIFIED_TOKEN_OPERATOR:
-			tuple[1] = PY_SQL_TOKEN_OPERATOR;
-			break;
-		case SimplifiedTokenType::SIMPLIFIED_TOKEN_KEYWORD:
-			tuple[1] = PY_SQL_TOKEN_KEYWORD;
-			break;
-		case SimplifiedTokenType::SIMPLIFIED_TOKEN_COMMENT:
-			tuple[1] = PY_SQL_TOKEN_COMMENT;
-			break;
-		default:
-			break;
-		}
-		result.append(tuple);
-	}
-	return result;
-}
-
 static void InitializeConnectionMethods(py::module_ &m) {
 
 	// START_OF_CONNECTION_METHODS
@@ -967,6 +925,21 @@ static void InitializeConnectionMethods(py::module_ &m) {
 	    },
 	    "Create a relation object from the DataFrame df", py::arg("df"), py::kw_only(),
 	    py::arg("connection") = py::none());
+	m.def(
+		"tokenize",
+		[](const string &query, shared_ptr<DuckDBPyConnection> conn) {
+			// If no connection is provided, create a default one
+			if (!conn) {
+				conn = DuckDBPyConnection::DefaultConnection();
+			}
+			string sql_query = "FROM sql_tokenize($TOKENIZER$" + query + "$TOKENIZER$)";
+			return conn->RunQuery(py::str(sql_query));
+		},
+		"Run a SQL query and return the tokenized result",
+		py::arg("query"),
+		py::kw_only(),
+		py::arg("connection") = py::none()
+	);
 }
 
 static void RegisterStatementType(py::handle &m) {
@@ -1095,18 +1068,6 @@ PYBIND11_MODULE(DUCKDB_PYTHON_LIB_NAME, m) { // NOLINT
 	      "Create a DuckDB database instance. Can take a database file name to read/write persistent data and a "
 	      "read_only flag if no changes are desired",
 	      py::arg("database") = ":memory:", py::arg("read_only") = false, py::arg_v("config", py::dict(), "None"));
-	m.def("tokenize", PyTokenize,
-	      "Tokenizes a SQL string, returning a list of (position, type) tuples that can be "
-	      "used for e.g., syntax highlighting",
-	      py::arg("query"));
-	py::enum_<PySQLTokenType>(m, "token_type", py::module_local())
-	    .value("identifier", PySQLTokenType::PY_SQL_TOKEN_IDENTIFIER)
-	    .value("numeric_const", PySQLTokenType::PY_SQL_TOKEN_NUMERIC_CONSTANT)
-	    .value("string_const", PySQLTokenType::PY_SQL_TOKEN_STRING_CONSTANT)
-	    .value("operator", PySQLTokenType::PY_SQL_TOKEN_OPERATOR)
-	    .value("keyword", PySQLTokenType::PY_SQL_TOKEN_KEYWORD)
-	    .value("comment", PySQLTokenType::PY_SQL_TOKEN_COMMENT)
-	    .export_values();
 
 	// we need this because otherwise we try to remove registered_dfs on shutdown when python is already dead
 	auto clean_default_connection = []() {
