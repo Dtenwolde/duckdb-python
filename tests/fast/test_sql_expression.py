@@ -186,3 +186,29 @@ class TestSQLExpression:
         result = rel2.fetchall()
         result.sort()
         assert result == [(3, 15.0), (7, 35.0)]
+
+    def test_sql_invalid_clauses_in_aggregate(self, duckdb_cursor):
+        with pytest.raises(
+            duckdb.ParserException, match="Parser Error: Cannot have a WHERE clause in the expression list"
+        ):
+            SQLExpression("FIRST(x) as x WHERE x = 'bad'")
+
+        with pytest.raises(
+            duckdb.ParserException, match="Parser Error: Cannot have a HAVING clause in the expression list"
+        ):
+            SQLExpression("first(x) as x HAVING x")
+
+        with pytest.raises(
+            duckdb.ParserException, match="Parser Error: Cannot have a QUALIFY clause in the expression list"
+        ):
+            SQLExpression("first(x) as x QUALIFY x")
+
+        with pytest.raises(
+            duckdb.ParserException, match="Parser Error: Cannot have a SAMPLE clause in the expression list"
+        ):
+            SQLExpression("first(x) as x using sample 1 rows")
+
+        with pytest.raises(
+            duckdb.ParserException, match="Parser Error: Cannot have a GROUP BY clause in the expression list"
+        ):
+            SQLExpression("first(x) as x GROUP BY x")
